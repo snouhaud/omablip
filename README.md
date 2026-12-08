@@ -2,6 +2,10 @@
 
 An action bar for [Omarchy](https://omarchy.org/): select text anywhere and a small bar appears above it. A long press of the left button, without selecting, offers to paste.
 
+![The omapop bar above a selection in a text editor](docs/selection-bar.png)
+
+![AI › Fix: a local model's correction under the bar, with Replace, Copy and Close](docs/ai-fix.png)
+
 ## Actions
 
 - **Copy, Cut, Paste**, and **Open** for links, email addresses and paths.

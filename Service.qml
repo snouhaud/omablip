@@ -452,7 +452,7 @@ Item {
         if (g !== root.aiGen) return
         root.aiBusy = false
         if (code === 0 && aiOut.text.trim() !== "") {
-          root.aiResult = aiOut.text.replace(/\s+$/, "").substring(0, 40000)
+          root.aiResult = aiOut.text.substring(0, 40000)
         } else {
           var lines = aiErr.text.trim().split("\n")
           var key = lines[0]

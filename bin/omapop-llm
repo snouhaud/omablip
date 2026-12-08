@@ -80,15 +80,27 @@ ohost=${ohost%/}
 
 [ -n "$text" ] || fail empty
 
+# Règle commune : la mise en page du texte doit revenir à l'identique.
+layout="Preserve the layout exactly: keep every line break and every empty line where they are, with the same number of lines as the input. Never merge lines into a paragraph, never split a line, and keep Markdown markers, list bullets and indentation unchanged."
 case $mode in
-  translate) sys="Translate the user's text into $lang. If the text is already in $lang, translate it into $alt instead. Keep the formatting, line breaks and tone. Reply with the translation only, without quotes or comments." ;;
-  rephrase)  sys="Rewrite the user's text so it reads clearer and more fluently. Keep its language, meaning, tone and formatting. Reply with the rewritten text only, without quotes or comments." ;;
-  fix)       sys="Correct the spelling, grammar and punctuation of the user's text. Do not change its language, meaning, wording or style beyond what the corrections need. Reply with the corrected text only, without quotes or comments." ;;
+  translate) sys="You are a translator. Step 1: identify the language of the user's text. Step 2: choose the target language: if the text is written in $lang, the target is $alt; in every other case the target is $lang. Step 3: translate the whole text into the target language, line by line. The output must be in the target language, never in the source language. $layout Keep the tone. Reply with the translation only, without quotes, comments or the name of the language." ;;
+  rephrase)  sys="Rewrite the user's text so it reads clearer and more fluently. Keep its language, meaning and tone. Rewrite line by line; you may reword within a line but never move text to another line. $layout Reply with the rewritten text only, without quotes or comments." ;;
+  fix)       sys="Correct the spelling, grammar and punctuation of the user's text, line by line. Do not change its language, meaning, wording or style beyond what the corrections need. $layout Reply with the corrected text only, without quotes or comments." ;;
   summarize) sys="Summarize the user's text in its own language, in a few short sentences. Reply with the summary only." ;;
   *) fail http "unknown mode: $mode" ;;
 esac
 
-clean() { sed -z 's/<think>.*<\/think>//' | sed -z 's/^[[:space:]]*//'; }
+# Espaces et retours à la ligne en tête et en fin du texte d'origine : remis
+# tels quels autour de la réponse (le modèle les perd souvent).
+lead=$(printf '%s' "$text" | sed -z 's/^\([[:space:]]*\).*/\1X/'); lead=${lead%X}
+trail=$(printf '%s' "$text" | sed -z 's/.*[^[:space:]]\([[:space:]]*\)$/\1X/'); trail=${trail%X}
+
+# Retire un éventuel raisonnement <think>…</think> et les blancs autour de la
+# réponse, puis remet ceux du texte d'origine.
+clean() {
+  body=$(sed -z 's/<think>.*<\/think>//' | sed -z 's/^[[:space:]]*//')
+  printf '%s%s%s' "$lead" "$body" "$trail"
+}
 
 # ---- Choix du fournisseur ------------------------------------------------------------
 omarchy_pick() {

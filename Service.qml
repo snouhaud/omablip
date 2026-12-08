@@ -95,9 +95,15 @@ Item {
   readonly property bool isPath: /^(~|\/)[^\n]*$/.test(trimmed) && trimmed.length < 4096
 
   // ---- Sélection primaire -------------------------------------------------------
+  // wl-paste --watch reports the selection already there as soon as it starts:
+  // that first line is the current state, not something the user just selected,
+  // so it is skipped (otherwise the bar pops up on every shell start or resume).
+  property bool watcherPrimed: false
+
   Process {
     id: watcher
     running: root.active
+    onRunningChanged: if (running) root.watcherPrimed = false
     command: ["wl-paste", "--primary", "--type", "text", "--watch", "sh", "-c",
       "if [ \"$CLIPBOARD_STATE\" = data ]; then head -c " + (root.maxChars * 4) + " | base64 -w0; else cat >/dev/null; fi; echo"]
     stdout: SplitParser {
@@ -105,6 +111,7 @@ Item {
         var t = ""
         try { t = line ? Qt.atob(line) : "" } catch (e) { t = "" }
         try { t = decodeURIComponent(escape(t)) } catch (e) {}
+        if (!root.watcherPrimed) { root.watcherPrimed = true; return }
         root.onSelection(t)
       }
     }

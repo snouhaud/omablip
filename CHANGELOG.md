@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 — 2026-12-08
+
+- The bar no longer pops up when the shell starts (or when omapop resumes): the selection already there at that moment is not treated as a new one.
+
 ## 0.2.0 — 2026-12-08
 
 - AI actions keep the layout: every line break, empty line, list bullet and indentation comes back as it was (fix, translate, rephrase work line by line).

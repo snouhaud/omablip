@@ -1,0 +1,201 @@
+#!/bin/sh
+# omapop-llm — envoie un texte à un modèle et écrit la réponse sur la sortie
+# standard.
+#
+#   omapop-llm <mode> <langue> <langue-repli> <fournisseur> <endpoint> <modèle> \
+#              <var-clé> <hôte-ollama> <démarrer-ollama> <texte>
+#   omapop-llm --list-ollama <hôte-ollama>
+#
+# mode         : translate | rephrase | fix | summarize
+# fournisseur  : auto | omarchy | ollama | custom
+#   auto    : modèle texte `omarchy models`, sinon modèle local Ollama (jamais
+#             un modèle cloud : la sélection ne quitte pas la machine sans choix
+#             explicite), sinon le serveur personnalisé s'il est indiqué.
+#   omarchy : premier modèle texte installé avec `omarchy models`.
+#   ollama  : API native d'Ollama (/api/chat), raisonnement désactivé.
+#   custom  : serveur compatible OpenAI (endpoint finissant par /v1).
+# démarrer-ollama : 1 = lancer `ollama serve` si l'hôte local ne répond pas.
+#
+# --list-ollama écrit une ligne par modèle : « nom<TAB>local|cloud ».
+#
+# Erreurs sur la sortie d'erreur, première ligne = code court :
+#   nomodel noollama ollamamodel starting http empty
+set -u
+
+fail() { printf '%s\n' "$@" >&2; exit 1; }
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omapop"
+
+# ---- Ollama ------------------------------------------------------------------------
+ollama_up() { curl -sf --max-time 2 "$1/api/version" >/dev/null 2>&1; }
+
+ollama_is_local() {
+  case $1 in
+    http://127.0.0.1:* | http://localhost:* | http://\[::1\]:* | http://127.0.0.1 | http://localhost) return 0 ;;
+  esac
+  return 1
+}
+
+# Lance `ollama serve` (modèles de l'utilisateur, ~/.ollama) si besoin.
+ollama_ensure() {
+  host=$1 start=$2
+  ollama_up "$host" && return 0
+  [ "$start" = 1 ] && ollama_is_local "$host" && command -v ollama >/dev/null 2>&1 || return 1
+  mkdir -p "$cache"
+  port=${host##*:}; case $port in *[!0-9]* | "") port=11434 ;; esac
+  OLLAMA_HOST="127.0.0.1:$port" setsid -f ollama serve >>"$cache/ollama.log" 2>&1 </dev/null
+  i=0
+  until ollama_up "$host"; do
+    i=$((i + 1)); [ "$i" -lt 40 ] || return 1
+    sleep 0.5
+  done
+}
+
+# Modèles connus : par l'API si le serveur répond, sinon d'après les manifestes.
+ollama_list() {
+  host=$1
+  if ollama_up "$host"; then
+    curl -sf --max-time 5 "$host/api/tags" | jq -r '.models[]? |
+      [.name, (if (.remote_host // "") != "" or (.name | test(":cloud$|-cloud$")) then "cloud" else "local" end)] | @tsv'
+    return
+  fi
+  dir="${OLLAMA_MODELS:-$HOME/.ollama/models}/manifests/registry.ollama.ai"
+  [ -d "$dir" ] || return 0
+  find "$dir" -mindepth 3 -maxdepth 3 -type f 2>/dev/null | while read -r f; do
+    tag=${f##*/}; rest=${f%/*}; name=${rest##*/}; ns=${rest%/*}; ns=${ns##*/}
+    [ "$ns" = library ] && full="$name:$tag" || full="$ns/$name:$tag"
+    case $full in *:cloud | *-cloud) kind=cloud ;; *) kind=local ;; esac
+    printf '%s\t%s\n' "$full" "$kind"
+  done
+}
+
+if [ "${1:-}" = --list-ollama ]; then
+  ollama_list "${2:-http://127.0.0.1:11434}" | head -n 200
+  exit 0
+fi
+
+mode=${1:-}; lang=${2:-French}; alt=${3:-English}; provider=${4:-auto}
+endpoint=${5:-}; model=${6:-}; keyenv=${7:-}; ohost=${8:-http://127.0.0.1:11434}
+ostart=${9:-1}; text=${10:-}
+ohost=${ohost%/}
+
+[ -n "$text" ] || fail empty
+
+case $mode in
+  translate) sys="Translate the user's text into $lang. If the text is already in $lang, translate it into $alt instead. Keep the formatting, line breaks and tone. Reply with the translation only, without quotes or comments." ;;
+  rephrase)  sys="Rewrite the user's text so it reads clearer and more fluently. Keep its language, meaning, tone and formatting. Reply with the rewritten text only, without quotes or comments." ;;
+  fix)       sys="Correct the spelling, grammar and punctuation of the user's text. Do not change its language, meaning, wording or style beyond what the corrections need. Reply with the corrected text only, without quotes or comments." ;;
+  summarize) sys="Summarize the user's text in its own language, in a few short sentences. Reply with the summary only." ;;
+  *) fail http "unknown mode: $mode" ;;
+esac
+
+clean() { sed -z 's/<think>.*<\/think>//' | sed -z 's/^[[:space:]]*//'; }
+
+# ---- Choix du fournisseur ------------------------------------------------------------
+omarchy_pick() {
+  command -v omarchy >/dev/null 2>&1 || return 1
+  omarchy models status --json 2>/dev/null | jq -r '
+    [(.models // {})[] | select(.kind == "text")]
+    | (map(select(.unit == "active")) + .) | .[0] // empty
+    | [.recipe, .endpoint, .unit] | @tsv' 2>/dev/null
+}
+
+if [ "$provider" = auto ]; then
+  if [ -n "$endpoint" ]; then provider=custom
+  elif [ -n "$(omarchy_pick)" ]; then provider=omarchy
+  elif command -v ollama >/dev/null 2>&1 || ollama_up "$ohost"; then
+    provider=ollama
+    # En automatique, jamais de modèle cloud.
+    [ -n "$model" ] && case $model in *:cloud | *-cloud) model="" ;; esac
+  else fail nomodel
+  fi
+fi
+
+# ---- Ollama (API native) ----------------------------------------------------------------
+if [ "$provider" = ollama ]; then
+  ollama_ensure "$ohost" "$ostart" || fail noollama
+  if [ -z "$model" ]; then
+    model=$(ollama_list "$ohost" | awk -F'\t' '$2 == "local" { print $1; exit }')
+    [ -n "$model" ] || fail ollamamodel
+  fi
+  ask() {
+    jq -n --arg model "$model" --arg sys "$sys" --arg text "$text" --argjson think "$1" '{
+      model: $model, stream: false, keep_alive: "10m",
+      messages: [{role: "system", content: $sys}, {role: "user", content: $text}],
+      options: {temperature: 0.2}
+    } + (if $think == false then {think: false} else {} end)' \
+    | curl -sS --max-time 300 -H "Content-Type: application/json" -d @- "$ohost/api/chat" 2>&1
+  }
+  resp=$(ask false) || fail http "$(printf '%s' "$resp" | head -c 300)"
+  # Modèle sans mode « raisonnement » : on redemande sans l'option.
+  if printf '%s' "$resp" | jq -e '(.error // "") | test("think"; "i")' >/dev/null 2>&1; then
+    resp=$(ask null) || fail http "$(printf '%s' "$resp" | head -c 300)"
+  fi
+  resp=$(printf '%s' "$resp" | head -c 400000)
+  out=$(printf '%s' "$resp" | jq -r '.message.content // empty' 2>/dev/null)
+  if [ -z "$out" ]; then
+    err=$(printf '%s' "$resp" | jq -r '.error // empty' 2>/dev/null)
+    [ -n "$err" ] && fail http "$(printf '%s' "$err" | head -c 300)"
+    fail empty
+  fi
+  printf '%s' "$out" | clean
+  exit 0
+fi
+
+# ---- Modèle local Omarchy ----------------------------------------------------------------
+if [ "$provider" = omarchy ]; then
+  pick=$(omarchy_pick)
+  [ -n "$pick" ] || fail nomodel
+  recipe=$(printf '%s' "$pick" | cut -f1)
+  endpoint=$(printf '%s' "$pick" | cut -f2)
+  unit=$(printf '%s' "$pick" | cut -f3)
+  [ -n "$model" ] || model=$recipe
+  keyenv=""
+  if [ "$unit" != active ]; then
+    omarchy models start "$recipe" >/dev/null 2>&1 &
+  fi
+  i=0
+  until curl -sf --max-time 2 "${endpoint%/}/models" >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -lt 90 ] || fail starting
+    sleep 2
+  done
+fi
+
+# ---- Serveur compatible OpenAI ----------------------------------------------------------------
+[ -n "$endpoint" ] || fail nomodel
+endpoint=${endpoint%/}
+
+key=""
+if [ -n "$keyenv" ]; then
+  case $keyenv in
+    *[!A-Za-z0-9_]* | [0-9]*) fail http "invalid key variable name" ;;
+  esac
+  key=$(printenv "$keyenv" 2>/dev/null || true)
+fi
+
+set -- -sS --max-time 300 -H "Content-Type: application/json"
+[ -n "$key" ] && set -- "$@" -H "Authorization: Bearer $key"
+
+if [ -z "$model" ]; then
+  model=$(curl "$@" "$endpoint/models" 2>/dev/null | jq -r '.data[0].id // empty' 2>/dev/null)
+  [ -n "$model" ] || model=default
+fi
+
+body=$(jq -n --arg model "$model" --arg sys "$sys" --arg text "$text" '{
+  model: $model,
+  messages: [{role: "system", content: $sys}, {role: "user", content: $text}],
+  temperature: 0.2,
+  stream: false
+}')
+
+resp=$(printf '%s' "$body" | curl "$@" -d @- "$endpoint/chat/completions" 2>&1) \
+  || fail http "$(printf '%s' "$resp" | head -c 300)"
+resp=$(printf '%s' "$resp" | head -c 400000)
+
+out=$(printf '%s' "$resp" | jq -r '.choices[0].message.content // empty' 2>/dev/null)
+if [ -z "$out" ]; then
+  err=$(printf '%s' "$resp" | jq -r '.error.message // .error // empty' 2>/dev/null)
+  [ -n "$err" ] && fail http "$(printf '%s' "$err" | head -c 300)"
+  fail empty
+fi
+
+printf '%s' "$out" | clean

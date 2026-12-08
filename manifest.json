@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.snouhaud.omapop",
+  "name": "omapop",
+  "version": "0.1.0",
+  "author": "Stéphane Nouhaud (snouhaud)",
+  "license": "MIT",
+  "description": "An action bar above selected text: copy, paste, search, translate, local AI rewrite, send to an editor or an Obsidian note. A long press pastes.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "omapop",
+    "description": "Turns omapop on or off and opens its settings.",
+    "category": "Productivity",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

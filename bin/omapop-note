@@ -1,0 +1,38 @@
+#!/bin/sh
+# omapop-note — ajoute un texte à la fin d'une note Obsidian.
+#
+#   omapop-note <coffre> <note> <texte>
+#
+# coffre : dossier du coffre ; vide = celui qu'Obsidian a ouvert (ou le dernier).
+# note   : chemin relatif au coffre (« .md » ajouté au besoin).
+# Écrit le chemin de la note sur la sortie standard. Erreurs : novault, badnote.
+set -u
+vault=${1:-}; note=${2:-Inbox.md}; text=${3:-}
+
+case $vault in "~"*) vault="$HOME${vault#\~}" ;; esac
+
+if [ -z "$vault" ]; then
+  for cfg in "${XDG_CONFIG_HOME:-$HOME/.config}/obsidian/obsidian.json" \
+             "$HOME/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"; do
+    [ -f "$cfg" ] || continue
+    vault=$(jq -r '[(.vaults // {})[]] | (map(select(.open == true)) + sort_by(-(.ts // 0))) | .[0].path // empty' "$cfg" 2>/dev/null)
+    [ -n "$vault" ] && break
+  done
+fi
+[ -n "$vault" ] && [ -d "$vault" ] || { echo novault >&2; exit 1; }
+
+case $note in
+  "" | /* | ../* | */../* | *"/.." | "..") echo badnote >&2; exit 1 ;;
+esac
+case $note in *.md) ;; *) note="$note.md" ;; esac
+
+file="$vault/$note"
+mkdir -p "$(dirname "$file")" || exit 1
+stamp=$(date '+%Y-%m-%d %H:%M')
+
+if [ "$(printf '%s' "$text" | wc -l)" -eq 0 ]; then
+  printf '\n- %s — %s\n' "$stamp" "$text" >> "$file"
+else
+  { printf '\n- %s\n' "$stamp"; printf '%s\n' "$text" | sed 's/^/  > /'; } >> "$file"
+fi
+printf '%s\n' "$file"

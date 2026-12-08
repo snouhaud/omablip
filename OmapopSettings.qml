@@ -26,6 +26,8 @@ Item {
     longPress: true,
     settleMs: 350,
     longPressMs: 500,
+    shortcut: "SUPER + ALT + P",
+    barStyle: "icons",
     hideAfterMs: 5000,
     searchEngine: "duckduckgo",
     translateTo: "fr",

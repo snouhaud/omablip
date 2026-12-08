@@ -8,7 +8,7 @@
   "action.open": "Open",
   "action.mail": "Email",
   "action.ai": "AI ›",
-  "action.editor": "%1",
+  "action.editor": "Open in %1",
   "ai.translate": "Translate",
   "ai.rephrase": "Rephrase",
   "ai.fix": "Fix",
@@ -112,5 +112,18 @@
   "settings.ollamaNoModel": "No model found. Install one with \"ollama pull <model>\".",
   "settings.ollamaCloudHint": "A \"cloud\" model sends the selected text to Ollama's servers.",
   "settings.ollamaStart": "Start Ollama when needed",
-  "settings.ollamaStartHint": "Runs \"ollama serve\" when it does not respond (local address only)."
+  "settings.ollamaStartHint": "Runs \"ollama serve\" when it does not respond (local address only).",
+  "action.openLink": "Open link",
+  "action.openPath": "Open the file",
+  "action.upper": "UPPERCASE",
+  "action.lower": "lowercase",
+  "action.count": "Count words",
+  "action.obsidian": "Add to the Obsidian note",
+  "ai.back": "Back",
+  "settings.shortcut": "Keyboard shortcut",
+  "settings.shortcutHint": "Shows the bar for the selected text, or the paste bar when nothing is selected. Hyprland keys, such as SUPER + ALT + P; leave empty for none. To bind it yourself in bindings.lua, use hl.dsp.global(\"omapop:show\").",
+  "caption.excerpt": "“%1”",
+  "settings.barStyle": "Bar style",
+  "settings.barStyle.icons": "Icons",
+  "settings.barStyle.text": "Text"
 }

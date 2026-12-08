@@ -8,7 +8,7 @@
   "action.open": "Ouvrir",
   "action.mail": "Écrire",
   "action.ai": "IA ›",
-  "action.editor": "%1",
+  "action.editor": "Ouvrir dans %1",
   "ai.translate": "Traduire",
   "ai.rephrase": "Reformuler",
   "ai.fix": "Corriger",
@@ -112,5 +112,18 @@
   "settings.ollamaNoModel": "Aucun modèle trouvé. Installe-en un avec « ollama pull <modèle> ».",
   "settings.ollamaCloudHint": "Un modèle « cloud » envoie le texte sélectionné aux serveurs d'Ollama.",
   "settings.ollamaStart": "Démarrer Ollama au besoin",
-  "settings.ollamaStartHint": "Lance « ollama serve » s'il ne répond pas (adresse locale seulement)."
+  "settings.ollamaStartHint": "Lance « ollama serve » s'il ne répond pas (adresse locale seulement).",
+  "action.openLink": "Ouvrir le lien",
+  "action.openPath": "Ouvrir le fichier",
+  "action.upper": "MAJUSCULES",
+  "action.lower": "minuscules",
+  "action.count": "Compter les mots",
+  "action.obsidian": "Ajouter à la note Obsidian",
+  "ai.back": "Retour",
+  "settings.shortcut": "Raccourci clavier",
+  "settings.shortcutHint": "Affiche la barre pour le texte sélectionné, ou la barre pour coller si rien n'est sélectionné. Touches Hyprland, par exemple SUPER + ALT + P ; vide pour aucun. Pour le poser vous-même dans bindings.lua : hl.dsp.global(\"omapop:show\").",
+  "caption.excerpt": "« %1 »",
+  "settings.barStyle": "Style de la barre",
+  "settings.barStyle.icons": "Icônes",
+  "settings.barStyle.text": "Texte"
 }

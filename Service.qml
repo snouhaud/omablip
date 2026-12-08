@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // omapop : une barre d'actions au-dessus du texte sélectionné.
 //
@@ -16,6 +17,9 @@ import qs.Commons as Commons
 //   barre réduite pour coller. Hyprland transmet le clic par un raccourci
 //   global non bloquant, posé à l'exécution (hyprctl eval) et reposé après
 //   chaque rechargement de sa config.
+// - Un raccourci clavier (Super+Alt+P par défaut, posé de la même façon) ouvre
+//   la barre sur la sélection, ou la barre pour coller s'il n'y en a pas ; elle
+//   prend alors le focus clavier, et le rend avant d'envoyer des touches.
 // - Les actions IA passent par bin/omapop-llm (modèle local Omarchy ou serveur
 //   compatible OpenAI) et affichent leur résultat sous la barre.
 Item {
@@ -72,6 +76,11 @@ Item {
   property string lastShown: ""
   property double lastHiddenAt: 0
   property var userActions: []
+  // Ouverte au clavier : la barre prend le focus et se pilote aux flèches.
+  property bool kbMode: false
+  // Action sous le curseur ou choisie au clavier (une seule à la fois).
+  property int cursorIdx: -1
+  property string boundKey: ""
 
   property double pressAt: 0
   property var pressPos: null
@@ -153,20 +162,68 @@ Item {
     }
   }
 
-  // ---- Clic long ------------------------------------------------------------------
+  // ---- Raccourcis posés dans Hyprland ------------------------------------------------
   // Raccourci posé dans Hyprland ; idempotent (retire puis remet).
   readonly property string bindLua: 'hl.unbind("mouse:272"); hl.bind("mouse:272", hl.dsp.global("omapop:click"), { non_consuming = true, description = "omapop" })'
 
+  // Raccourci clavier réglé ; validé avant d'entrer dans du Lua.
+  readonly property string shortcutKey: {
+    var k = String(cfg.get("shortcut")).trim().replace(/\s+/g, " ")
+    return active && /^[A-Za-z0-9_ +]{1,40}$/.test(k) ? k.toUpperCase() : ""
+  }
+
   function syncBind() {
-    Quickshell.execDetached(["hyprctl", "eval", longPressOn ? bindLua : 'hl.unbind("mouse:272")'])
+    var lua = longPressOn ? bindLua : 'hl.unbind("mouse:272")'
+    if (boundKey !== "") lua += '; hl.unbind("' + boundKey + '")'
+    if (shortcutKey !== "")
+      lua += '; hl.bind("' + shortcutKey + '", hl.dsp.global("omapop:show"), { description = "omapop" })'
+    boundKey = shortcutKey
+    Quickshell.execDetached(["hyprctl", "eval", lua])
   }
   onLongPressOnChanged: syncBind()
+  onShortcutKeyChanged: if (cfg.loaded) syncBind()
   Component.onCompleted: if (cfg.loaded) syncBind()
   Connections {
     target: cfg
     function onLoadedChanged() { if (cfg.loaded) root.syncBind() }
   }
 
+  // ---- Raccourci clavier --------------------------------------------------------------
+  GlobalShortcut {
+    appid: "omapop"
+    name: "show"
+    description: "omapop: show the bar for the selection (or paste)"
+    onPressed: {
+      if (root.shown) { root.hide(); return }
+      if (root.active && !kbProbe.running) kbProbe.running = true
+    }
+  }
+  Process {
+    id: kbProbe
+    command: ["sh", "-c",
+      "s=$(wl-paste --primary --no-newline --type text 2>/dev/null | head -c " + (root.maxChars * 4) + " | base64 -w0); "
+      + "printf '{\"s\":\"%s\",\"c\":%s,\"w\":%s,\"m\":%s}' \"$s\" \"$(hyprctl -j cursorpos)\" \"$(hyprctl -j activewindow)\" \"$(hyprctl -j monitors)\""]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var d = null
+        try { d = JSON.parse(text) } catch (e) { return }
+        var t = ""
+        try { t = d.s ? Qt.atob(d.s) : "" } catch (e) { t = "" }
+        try { t = decodeURIComponent(escape(t)) } catch (e) {}
+        t = t.substring(0, root.maxChars)
+        // Curseur hors de la fenêtre active : la barre s'ouvre au milieu de la fenêtre.
+        var w = d.w && d.w.address ? d.w : null
+        if (w && w.at && w.size) {
+          var inside = d.c.x >= w.at[0] && d.c.x < w.at[0] + w.size[0] && d.c.y >= w.at[1] && d.c.y < w.at[1] + w.size[1]
+          if (!inside) d.c = { x: w.at[0] + w.size[0] / 2, y: w.at[1] + w.size[1] / 2 }
+        }
+        if (t.trim() === "") root.present(d, true, true)
+        else { root.pending = t; root.present(d, false, true) }
+      }
+    }
+  }
+
+  // ---- Clic long ------------------------------------------------------------------
   GlobalShortcut {
     appid: "omapop"
     name: "click"
@@ -213,11 +270,11 @@ Item {
   }
 
   // ---- Affichage --------------------------------------------------------------------
-  function present(d, paste) {
+  function present(d, paste, kb) {
     if (!active) return
     var w = d.w && d.w.address ? d.w : null
     if (w && excluded.indexOf(String(w.class)) >= 0) return
-    if (!paste && pending === lastShown && Date.now() - lastHiddenAt < 1500) return
+    if (!kb && !paste && pending === lastShown && Date.now() - lastHiddenAt < 1500) return
 
     var m = null
     for (var i = 0; i < (d.m || []).length; i++) {
@@ -233,6 +290,8 @@ Item {
 
     clearAi()
     page = "main"
+    kbMode = !!kb
+    cursorIdx = kbMode ? 0 : -1
     pasteMode = paste
     text = paste ? "" : pending
     win = w
@@ -242,8 +301,9 @@ Item {
     shown = true
     place()
     if (!paste) lastShown = text
-    hideTimer.restart()
+    if (!kbMode) hideTimer.restart()
     loadUserActions.running = true
+    if (kbMode) Qt.callLater(() => keyCatcher.forceActiveFocus())
   }
 
   function place() {
@@ -267,14 +327,14 @@ Item {
   Timer {
     id: hideTimer
     interval: cfg.num("hideAfterMs", 1500, 60000)
-    onTriggered: if (hover.hovered || root.sticky) restart(); else root.hide()
+    onTriggered: if (hover.hovered || root.sticky || root.kbMode) restart(); else root.hide()
   }
 
   // Le curseur s'éloigne : on ferme (sauf pendant une réponse IA).
   Timer {
     interval: 200
     repeat: true
-    running: root.shown && !root.sticky && !hover.hovered
+    running: root.shown && !root.sticky && !root.kbMode && !hover.hovered
     onTriggered: cursorPoll.running = true
   }
   Process {
@@ -298,7 +358,8 @@ Item {
       var own = root.win ? String(root.win.address).replace(/^0x/, "") : ""
       var data = String(ev.data).split(",")[0].replace(/^0x/, "")
       if (ev.name === "workspacev2") root.hide()
-      else if (ev.name === "activewindowv2" && data !== own) root.hide()
+      // Au clavier, la barre prend le focus : Hyprland annonce alors une fenêtre active vide.
+      else if (ev.name === "activewindowv2" && data !== own && !(root.kbMode && data === "")) root.hide()
       else if (ev.name === "closewindow" && data === own) root.hide()
     }
   }
@@ -338,24 +399,32 @@ Item {
     return "hl.dispatch(hl.dsp.send_key_state(" + k + "\"down\" }))"
       + "; hl.timer(function() hl.dispatch(hl.dsp.send_key_state(" + k + "\"up\" })) end, { timeout = 50, type = \"oneshot\" })"
   }
-  function shortcut(mods, key) { run(["hyprctl", "eval", keysLua(mods, key)]) }
+  // Ouverte au clavier, la barre tient le focus : on la ferme, puis on laisse à
+  // Hyprland le temps de rendre le focus à la fenêtre avant d'envoyer les touches.
+  function keyDelay() { return kbMode ? "0.15" : "0.08" }
+  function shortcut(mods, key) {
+    if (kbMode) run(["sh", "-c", "sleep " + keyDelay() + " && hyprctl eval \"$1\"", "sh", keysLua(mods, key)])
+    else run(["hyprctl", "eval", keysLua(mods, key)])
+  }
   function pasteKeys() { return inTerminal ? "CTRL SHIFT" : "CTRL" }
 
   function replaceWith(s) {
-    run(["sh", "-c", "printf '%s' \"$1\" | wl-copy && sleep 0.08 && hyprctl eval \"$2\"",
+    run(["sh", "-c", "printf '%s' \"$1\" | wl-copy && sleep " + keyDelay() + " && hyprctl eval \"$2\"",
          "sh", s, keysLua(pasteKeys(), "V")])
   }
 
   function act(id, data) {
     var t = text
-    var keep = false
+    var keep = id === "aipage" || id === "back" || id === "ai"
+    // Fermer d'abord : au clavier, cela rend le focus à la fenêtre.
+    if (!keep) hide()
     switch (id) {
     case "copy": run(["wl-copy", "--", t]); break
     case "cut": shortcut("CTRL", "X"); break
     case "paste": shortcut(pasteKeys(), "V"); break
     case "pasteplain":
-      run(["sh", "-c", "t=$(wl-paste -n --type 'text/plain;charset=utf-8' 2>/dev/null || wl-paste -n --type text/plain 2>/dev/null) || exit 0; printf '%s' \"$t\" | wl-copy --type text/plain && sleep 0.08 && hyprctl eval \"$1\"",
-           "sh", keysLua(pasteKeys(), "V")])
+      run(["sh", "-c", "t=$(wl-paste -n --type 'text/plain;charset=utf-8' 2>/dev/null || wl-paste -n --type text/plain 2>/dev/null) || exit 0; printf '%s' \"$t\" | wl-copy --type text/plain && sleep $2 && hyprctl eval \"$1\"",
+           "sh", keysLua(pasteKeys(), "V"), keyDelay()])
       break
     case "search": {
       var base = engines[cfg.get("searchEngine")] || engines.duckduckgo
@@ -383,19 +452,18 @@ Item {
            "sh", String(cfg.get("editor")).trim() || "kakko", t])
       break
     case "obsidian": noteProc.add(t); break
-    case "aipage": page = "ai"; keep = true; break
-    case "back": page = "main"; keep = true; break
-    case "ai": startAi(data); keep = true; break
+    case "aipage": page = "ai"; cursorIdx = kbMode ? 1 : -1; break
+    case "back": page = "main"; cursorIdx = kbMode ? 0 : -1; break
+    case "ai": startAi(data); break
     case "user": {
       if (data.replace)
-        run(["sh", "-c", "export OMAPOP_TEXT=\"$3\"; out=$(printf '%s' \"$3\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep 0.08 && hyprctl eval \"$2\"",
-             "sh", data.path, keysLua(pasteKeys(), "V"), t])
+        run(["sh", "-c", "export OMAPOP_TEXT=\"$3\"; out=$(printf '%s' \"$3\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep $4 && hyprctl eval \"$2\"",
+             "sh", data.path, keysLua(pasteKeys(), "V"), t, keyDelay()])
       else
         run(["sh", "-c", "export OMAPOP_TEXT=\"$2\"; printf '%s' \"$2\" | \"$1\"", "sh", data.path, t])
       break
     }
     }
-    if (!keep) hide()
   }
 
   // ---- Obsidian ------------------------------------------------------------------------
@@ -475,86 +543,145 @@ Item {
   }
 
   // ---- Liste des actions --------------------------------------------------------------------
+  // Icônes Nerd Font (jeu md-, comme la barre d'Omarchy).
+  readonly property var icons: ({
+    copy: "\u{F018F}", cut: "\u{F0190}", paste: "\u{F0192}", pasteplain: "\u{F0A38}",
+    search: "\u{F0349}", translate: "\u{F05CA}", aipage: "\u{F0674}", open: "\u{F03CC}",
+    mail: "\u{F01F0}", path: "\u{F0DCF}", upper: "\u{F0B36}", lower: "\u{F0B35}",
+    count: "\u{F0199}", editor: "\u{F0DC9}", obsidian: "\u{F0EBF}", user: "\u{F0BC3}",
+    back: "\u{F004D}", "ai:translate": "\u{F05CA}", "ai:rephrase": "\u{F006A}",
+    "ai:fix": "\u{F04C6}", "ai:summarize": "\u{F09A9}"
+  })
+  // label : légende sous les icônes ; short : mot affiché en style texte.
+  function item(id, label, data, short) {
+    return { id: id, label: label, short: short || label, data: data, icon: icons[id === "ai" ? "ai:" + data : id] || "\u{F0BC3}" }
+  }
+
   readonly property var actions: {
     var l = []
     var on = id => cfg.actionOn(id)
     if (pasteMode) {
-      l.push({ id: "paste", label: strings.t("action.paste") })
-      if (!inTerminal) l.push({ id: "pasteplain", label: strings.t("action.pastePlain") })
+      l.push(item("paste", strings.t("action.paste")))
+      if (!inTerminal) l.push(item("pasteplain", strings.t("action.pastePlain")))
       return l
     }
     if (page === "ai") {
-      l.push({ id: "back", label: "‹" })
-      l.push({ id: "ai", data: "translate", label: strings.t("ai.translate") })
-      l.push({ id: "ai", data: "rephrase", label: strings.t("ai.rephrase") })
-      l.push({ id: "ai", data: "fix", label: strings.t("ai.fix") })
-      l.push({ id: "ai", data: "summarize", label: strings.t("ai.summarize") })
+      l.push(item("back", strings.t("ai.back"), undefined, "‹"))
+      ;["translate", "rephrase", "fix", "summarize"].forEach(m => l.push(item("ai", strings.t("ai." + m), m)))
       return l
     }
     if (on("links")) {
-      if (isUrl) l.push({ id: "open", label: strings.t("action.open") })
-      if (isMail) l.push({ id: "mail", label: strings.t("action.mail") })
-      if (isPath) l.push({ id: "path", label: strings.t("action.open") })
+      if (isUrl) l.push(item("open", strings.t("action.openLink"), undefined, strings.t("action.open")))
+      if (isMail) l.push(item("mail", strings.t("action.mail")))
+      if (isPath) l.push(item("path", strings.t("action.openPath"), undefined, strings.t("action.open")))
     }
-    if (on("copy")) l.push({ id: "copy", label: strings.t("action.copy") })
-    if (on("cut") && !inTerminal) l.push({ id: "cut", label: strings.t("action.cut") })
-    if (on("paste")) l.push({ id: "paste", label: strings.t("action.paste") })
-    if (on("search")) l.push({ id: "search", label: strings.t("action.search") })
-    if (on("translate")) l.push({ id: "translate", label: strings.t("action.translate") })
-    if (on("ai")) l.push({ id: "aipage", label: strings.t("action.ai") })
+    if (on("copy")) l.push(item("copy", strings.t("action.copy")))
+    if (on("cut") && !inTerminal) l.push(item("cut", strings.t("action.cut")))
+    if (on("paste")) l.push(item("paste", strings.t("action.paste")))
+    if (on("search")) l.push(item("search", strings.t("action.search")))
+    if (on("translate")) l.push(item("translate", strings.t("action.translate")))
+    if (on("ai")) l.push(item("aipage", strings.t("action.ai")))
     if (on("case") && !inTerminal) {
-      l.push({ id: "upper", label: "ABC" })
-      l.push({ id: "lower", label: "abc" })
+      l.push(item("upper", strings.t("action.upper"), undefined, "ABC"))
+      l.push(item("lower", strings.t("action.lower"), undefined, "abc"))
     }
-    if (on("count")) l.push({ id: "count", label: "#" })
-    if (on("editor")) l.push({ id: "editor", label: strings.t("action.editor").arg(String(cfg.get("editor")).trim() || "kakko") })
-    if (on("obsidian")) l.push({ id: "obsidian", label: "Obsidian" })
-    if (on("user")) userActions.forEach(a => l.push({ id: "user", label: a.label, data: a }))
+    if (on("count")) l.push(item("count", strings.t("action.count"), undefined, "#"))
+    var ed = String(cfg.get("editor")).trim() || "kakko"
+    if (on("editor")) l.push(item("editor", strings.t("action.editor").arg(ed), undefined, ed))
+    if (on("obsidian")) l.push(item("obsidian", strings.t("action.obsidian"), undefined, "Obsidian"))
+    if (on("user")) userActions.forEach(a => l.push(item("user", a.label, a)))
     return l
+  }
+  onActionsChanged: if (cursorIdx >= actions.length) cursorIdx = kbMode ? actions.length - 1 : -1
+
+  // ---- Clavier ---------------------------------------------------------------------------
+  // Chiffre 1–9 par la position de la touche (rangée du haut, quelle que soit
+  // la disposition : en AZERTY elle donne « & é " … » sans Maj), ou par le
+  // pavé numérique.
+  function digit(event) {
+    var sc = event.nativeScanCode - 9            // évdev + 8 : touche 1 = 10
+    if (sc >= 1 && sc <= 9) return sc
+    return /^[1-9]$/.test(event.text) ? Number(event.text) : 0
+  }
+
+  function onKey(event) {
+    var k = Util.readingKey(event)
+    if (sticky) {
+      if (event.key === Qt.Key_Escape) hide()
+      else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && aiResult !== "" && !inTerminal) {
+        var r = aiResult; hide(); replaceWith(r)
+      } else if (event.text === "c" && aiResult !== "") { run(["wl-copy", "--", aiResult]); hide() }
+      else return
+      event.accepted = true
+      return
+    }
+    var n = actions.length
+    if (event.key === Qt.Key_Escape) { if (page === "ai") act("back"); else hide() }
+    else if (k === Qt.Key_Right || event.key === Qt.Key_Tab) cursorIdx = n ? (cursorIdx + 1) % n : -1
+    else if (k === Qt.Key_Left || event.key === Qt.Key_Backtab) cursorIdx = n ? (cursorIdx - 1 + n) % n : -1
+    else if (event.key === Qt.Key_Home) cursorIdx = 0
+    else if (event.key === Qt.Key_End) cursorIdx = n - 1
+    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+      if (cursorIdx >= 0 && cursorIdx < n) act(actions[cursorIdx].id, actions[cursorIdx].data)
+    } else if (digit(event) >= 1 && digit(event) <= n) {
+      var a = actions[digit(event) - 1]
+      act(a.id, a.data)
+    } else return
+    event.accepted = true
   }
 
   // ---- Apparence ---------------------------------------------------------------------------
-  readonly property color bg: Commons.Color.popups.background
+  // Même habillage que les menus d'Omarchy (menu clic droit du dock) : fond et
+  // cadre des popups du thème, coins de Hyprland, surlignage partagé du shell.
   readonly property color fg: Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
-  readonly property color border: Commons.Color.popups.border
-  readonly property color hoverFill: Style.selectionFillFor(fg, accent)
+  readonly property color dim: Qt.darker(fg, 1.5)
   readonly property color urgent: Commons.Color.urgent
+  readonly property real cell: Style.spacing.popupRowHeight + Style.space(4)
+  // Style de la barre : « icons » (icônes et légende dessous) ou « text » (mots).
+  readonly property bool textBar: cfg.get("barStyle") === "text"
+  readonly property string caption: cursorIdx >= 0 && cursorIdx < actions.length ? actions[cursorIdx].label : ""
+  // Rien de survolé : un extrait de la sélection, en atténué.
+  readonly property string excerpt: pasteMode ? "" : strings.t("caption.excerpt").arg(trimmed.replace(/\s+/g, " ").substring(0, 80))
 
-  component Chip: Item {
-    id: chip
+  component Frame: BorderSurface {
+    radius: Style.cornerRadius
+    color: Commons.Color.popups.background
+    borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+    padding: Style.spacing.sm
+  }
+
+  component PlainText: Text {
+    textFormat: Text.PlainText
+    font.family: Style.font.family
+    font.pixelSize: Style.font.body
+    color: root.fg
+  }
+
+  // Bouton texte de la carte IA, avec sa touche en mode clavier.
+  component TextButton: CursorSurface {
+    id: tb
     property string label: ""
-    property bool separator: false
+    property string key: ""
     signal activated()
-    implicitWidth: chipText.implicitWidth + Style.space(20)
-    implicitHeight: Style.space(28)
-    Rectangle {
-      anchors.fill: parent
-      radius: Math.min(Style.cornerRadius, Style.space(6))
-      color: chipMouse.containsMouse ? root.hoverFill : "transparent"
-    }
-    Rectangle {
-      visible: chip.separator
-      width: 1; height: parent.height * 0.5
-      anchors.verticalCenter: parent.verticalCenter
-      color: root.fg
-      opacity: 0.25
-    }
-    Text {
-      id: chipText
+    foreground: root.fg
+    accent: root.accent
+    hasCursor: tbMouse.containsMouse
+    implicitWidth: tbRow.implicitWidth + Style.spacing.controlPaddingX * 2
+    implicitHeight: Style.spacing.popupRowHeight
+    Row {
+      id: tbRow
       anchors.centerIn: parent
-      textFormat: Text.PlainText
-      text: chip.label
-      color: chipMouse.containsMouse ? root.accent : root.fg
-      font.family: Style.font.family
-      font.pixelSize: Style.font.body
+      spacing: Style.space(6)
+      PlainText { text: tb.label; color: tb.hasCursor ? root.accent : root.fg }
+      PlainText { visible: root.kbMode && tb.key !== ""; text: tb.key; color: root.dim; font.pixelSize: Style.font.caption; anchors.verticalCenter: parent.verticalCenter }
     }
     MouseArea {
-      id: chipMouse
+      id: tbMouse
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: chip.activated()
+      onClicked: tb.activated()
     }
   }
 
@@ -565,12 +692,18 @@ Item {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "omapop"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.kbMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
     anchors { top: true; left: true }
     margins { left: root.popX; top: root.popY }
     implicitWidth: Math.max(1, content.implicitWidth)
     implicitHeight: Math.max(1, content.implicitHeight)
+
+    Item {
+      id: keyCatcher
+      focus: true
+      Keys.onPressed: event => root.onKey(event)
+    }
 
     Column {
       id: content
@@ -580,55 +713,96 @@ Item {
 
       HoverHandler { id: hover }
 
-      Rectangle {
-        id: barRect
-        implicitWidth: row.implicitWidth + Style.space(8)
-        implicitHeight: Style.space(36)
-        radius: Math.min(Style.cornerRadius, Style.space(8))
-        color: root.bg
-        border.color: root.border
-        border.width: 1
+      // Bande d'icônes, et sous elle le nom de l'action survolée ou choisie.
+      Frame {
+        id: strip
+        implicitWidth: Math.max(row.implicitWidth, root.textBar ? 0 : Style.space(200)) + contentLeftInset + contentRightInset
+        implicitHeight: row.implicitHeight + captionLine.height + contentTopInset + contentBottomInset
 
         Row {
           id: row
-          anchors.centerIn: parent
+          x: strip.contentLeftInset
+          y: strip.contentTopInset
           Repeater {
             model: root.actions
-            delegate: Chip {
+            delegate: CursorSurface {
+              id: cellItem
               required property var modelData
               required property int index
-              label: modelData.label
-              separator: index > 0
-              onActivated: root.act(modelData.id, modelData.data)
+              width: root.textBar ? cellLabel.implicitWidth + Style.spacing.controlPaddingX * 2 : root.cell
+              height: root.textBar ? Style.spacing.popupRowHeight : root.cell
+              foreground: root.fg
+              accent: root.accent
+              hasCursor: root.cursorIdx === index
+              PlainText {
+                id: cellLabel
+                anchors.centerIn: parent
+                text: root.textBar ? cellItem.modelData.short : cellItem.modelData.icon
+                font.pixelSize: root.textBar ? Style.font.body : Style.font.iconLarge
+                color: cellItem.hasCursor ? root.accent : root.fg
+              }
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: root.cursorIdx = cellItem.index
+                onExited: if (!root.kbMode && root.cursorIdx === cellItem.index) root.cursorIdx = -1
+                onClicked: root.act(cellItem.modelData.id, cellItem.modelData.data)
+              }
             }
+          }
+        }
+
+        Item {
+          id: captionLine
+          x: strip.contentLeftInset + Style.space(4)
+          y: row.y + row.height
+          width: strip.width - strip.contentLeftInset - strip.contentRightInset - Style.space(8)
+          // En mode texte, la légende ne sert qu'aux touches du mode clavier.
+          visible: !root.textBar || root.kbMode
+          height: visible ? Style.font.caption + Style.space(10) : 0
+          PlainText {
+            anchors.left: parent.left
+            anchors.right: keyHint.left
+            anchors.rightMargin: Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: root.textBar ? "" : root.caption !== "" ? root.caption : root.excerpt
+            color: root.caption !== "" ? root.fg : root.dim
+            font.pixelSize: Style.font.caption
+          }
+          PlainText {
+            id: keyHint
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.kbMode
+            width: visible ? implicitWidth : 0
+            text: (root.actions.length > 1 ? "1–" + Math.min(9, root.actions.length) : "1") + "  ⏎  Esc"
+            color: root.dim
+            font.pixelSize: Style.font.caption
           }
         }
       }
 
       // Réponse IA.
-      Rectangle {
+      Frame {
         id: card
         visible: root.sticky
-        width: Math.max(barRect.implicitWidth, Style.space(420))
-        implicitHeight: visible ? cardCol.implicitHeight + Style.space(20) : 0
-        radius: barRect.radius
-        color: root.bg
-        border.color: root.border
-        border.width: 1
+        width: Math.max(strip.implicitWidth, Style.space(420))
+        implicitHeight: visible ? cardCol.implicitHeight + contentTopInset + contentBottomInset : 0
 
         Column {
           id: cardCol
-          x: Style.space(10); y: Style.space(10)
-          width: parent.width - Style.space(20)
+          x: card.contentLeftInset + Style.space(4)
+          y: card.contentTopInset + Style.space(4)
+          width: card.width - card.contentLeftInset - card.contentRightInset - Style.space(8)
           spacing: Style.space(8)
 
-          Text {
+          PlainText {
             width: parent.width
-            textFormat: Text.PlainText
             text: root.aiBusy ? strings.t("ai.working").arg(strings.t("ai." + root.aiMode))
               : root.aiError !== "" ? strings.t("ai.error") : strings.t("ai." + root.aiMode)
             color: root.aiError !== "" ? root.urgent : root.accent
-            font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
           }
@@ -639,32 +813,28 @@ Item {
             contentHeight: resultText.implicitHeight
             clip: true
             visible: !root.aiBusy
-            Text {
+            PlainText {
               id: resultText
               width: parent.width
-              textFormat: Text.PlainText
               text: root.aiError !== "" ? root.aiError : root.aiResult
               wrapMode: Text.Wrap
-              color: root.fg
-              font.family: Style.font.family
-              font.pixelSize: Style.font.body
             }
           }
 
           Row {
-            spacing: 0
-            Chip {
+            spacing: Style.space(4)
+            TextButton {
               visible: root.aiResult !== "" && !root.inTerminal
-              label: strings.t("ai.replace")
+              label: strings.t("ai.replace"); key: "⏎"
               onActivated: { var r = root.aiResult; root.hide(); root.replaceWith(r) }
             }
-            Chip {
+            TextButton {
               visible: root.aiResult !== ""
-              label: strings.t("action.copy")
+              label: strings.t("action.copy"); key: "c"
               onActivated: { root.run(["wl-copy", "--", root.aiResult]); root.hide() }
             }
-            Chip {
-              label: root.aiBusy ? strings.t("ai.cancel") : strings.t("ai.close")
+            TextButton {
+              label: root.aiBusy ? strings.t("ai.cancel") : strings.t("ai.close"); key: "Esc"
               onActivated: root.hide()
             }
           }

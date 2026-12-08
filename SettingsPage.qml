@@ -268,6 +268,15 @@ Item {
 
     // ------------------------------------------------------------ timing & privacy
     PanelSectionHeader { text: page.strings.t("settings.behavior"); foreground: page.foreground; fontFamily: page.fontFamily }
+    Dropdown {
+      width: parent.width
+      label: page.strings.t("settings.barStyle")
+      options: [{ value: "icons", label: page.strings.t("settings.barStyle.icons") }, { value: "text", label: page.strings.t("settings.barStyle.text") }]
+      value: page.cfg.get("barStyle")
+      onChanged: function(v) { page.cfg.set("barStyle", v) }
+    }
+    SettingField { key: "shortcut"; label: page.strings.t("settings.shortcut"); placeholder: "SUPER + ALT + P" }
+    Hint { text: page.strings.t("settings.shortcutHint") }
     SettingNumber { key: "settleMs"; label: page.strings.t("settings.settleMs"); from: 100; to: 2000; stepSize: 50 }
     SettingNumber { key: "longPressMs"; label: page.strings.t("settings.longPressMs"); from: 250; to: 2000; stepSize: 50 }
     SettingNumber { key: "hideAfterMs"; label: page.strings.t("settings.hideAfterMs"); from: 1500; to: 60000; stepSize: 500 }

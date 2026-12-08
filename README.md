@@ -37,7 +37,7 @@ The bar button opens the settings (left click) and pauses omapop (right click). 
 
 ## Limits
 
-- Wayland gives no way to know whether the click landed in a text field: a long press anywhere opens the paste bar. In GTK apps, GTK's own context menu opens alongside.
+- Wayland gives no way to know whether the click landed in a text field: a long press anywhere opens the paste bar.
 - Apps that don't set the primary selection (some Electron apps, password fields) never show the bar.
 - Paste, Replace and the case actions go through the clipboard and overwrite it.
 - Window classes listed under *Ignored apps* (password managers by default) never trigger the bar.

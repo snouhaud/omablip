@@ -126,5 +126,8 @@
   "settings.barStyle": "Bar style",
   "settings.barStyle.icons": "Icons",
   "settings.barStyle.text": "Text",
-  "settings.insecure": "This address is not encrypted: the selected text (and the API key) travels in clear over the network. Use https://, or a server on this machine."
+  "settings.insecure": "This address is not encrypted: the selected text (and the API key) travels in clear over the network. Use https://, or a server on this machine.",
+  "action.reveal": "Show in Files",
+  "action.revealShort": "Files",
+  "reveal.missing": "No such file or folder"
 }

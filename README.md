@@ -8,7 +8,7 @@ An action bar for [Omarchy](https://omarchy.org/): select text anywhere and a sm
 
 ## Actions
 
-- **Copy, Cut, Paste**, and **Open** for links, email addresses and paths.
+- **Copy, Cut, Paste**, and **Open** for links, email addresses and paths; **Show in Files** opens a path's folder in the file manager with the item selected.
 - **Search** in the browser (DuckDuckGo, Google, Kagi, Startpage, Qwant, Ecosia) and **Translate** with Google Translate.
 - **AI ›** translate, rephrase, fix or summarize with a model; the answer shows under the bar with **Replace** and **Copy**. Providers:
   - **Automatic** (default): a text model installed with `omarchy models`, otherwise a local [Ollama](https://ollama.com) model. Never a cloud model, so the selection doesn't leave the machine unless you choose one.
@@ -76,6 +76,7 @@ The click and keyboard binds are added at runtime, so nothing stays in your Hypr
 - Apps that don't set the primary selection (some Electron apps, password fields) never show the bar.
 - Paste, Replace and the case actions go through the clipboard and overwrite it.
 - Window classes listed under *Ignored apps* (password managers by default) never trigger the bar.
+- Text that a password manager marks as secret (the `x-kde-passwordmanagerhint` type, set by KeePassXC and others) is never read: no bar on a selected password, and **Paste as plain text** pastes it as is instead of copying it again without the mark, where a clipboard history would keep it.
 
 ## Requirements
 

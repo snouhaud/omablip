@@ -126,5 +126,8 @@
   "settings.barStyle": "Style de la barre",
   "settings.barStyle.icons": "Icônes",
   "settings.barStyle.text": "Texte",
-  "settings.insecure": "Cette adresse n'est pas chiffrée : le texte sélectionné (et la clé d'API) circule en clair sur le réseau. Utilisez https://, ou un serveur sur cette machine."
+  "settings.insecure": "Cette adresse n'est pas chiffrée : le texte sélectionné (et la clé d'API) circule en clair sur le réseau. Utilisez https://, ou un serveur sur cette machine.",
+  "action.reveal": "Afficher dans Fichiers",
+  "action.revealShort": "Fichiers",
+  "reveal.missing": "Fichier ou dossier introuvable"
 }

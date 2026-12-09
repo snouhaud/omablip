@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Show in Files**: on a path, opens its folder in the file manager with the file or folder selected (through the standard FileManager1 interface, or the folder with `xdg-open` otherwise). A notification says when the path does not exist.
+- Secrets marked by password managers (`x-kde-passwordmanagerhint`) are left alone: a selection carrying the mark never shows the bar or reaches omablip, and **Paste as plain text** pastes such a clipboard as is rather than copying it again without the mark.
+
 ## 0.4.2 — 2026-12-09
 
 Security hardening:

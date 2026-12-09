@@ -109,12 +109,21 @@ Item {
   // so it is skipped (otherwise the bar pops up on every shell start or resume).
   property bool watcherPrimed: false
 
+  // Les gestionnaires de mots de passe (KeePassXC, etc.) marquent ce qu'ils
+  // copient du type x-kde-passwordmanagerhint : un tel contenu n'est jamais lu
+  // (pas de barre sur un mot de passe sélectionné, et le collage sans format ne
+  // le recopie pas sans la marque, ce qui le ferait entrer dans l'historique).
+  function secretCheck(primary) {
+    return "wl-paste " + (primary ? "--primary " : "") + "--list-types 2>/dev/null | grep -qi '^x-kde-passwordmanagerhint'"
+  }
+  readonly property string secretTest: secretCheck(true)
+
   Process {
     id: watcher
     running: root.active
     onRunningChanged: if (running) root.watcherPrimed = false
     command: ["wl-paste", "--primary", "--type", "text", "--watch", "sh", "-c",
-      "if [ \"$CLIPBOARD_STATE\" = data ]; then head -c " + (root.maxChars * 4) + " | base64 -w0; else cat >/dev/null; fi; echo"]
+      "if [ \"$CLIPBOARD_STATE\" = data ] && ! " + root.secretTest + "; then head -c " + (root.maxChars * 4) + " | base64 -w0; else cat >/dev/null; fi; echo"]
     stdout: SplitParser {
       onRead: line => {
         var t = ""
@@ -203,7 +212,7 @@ Item {
   Process {
     id: kbProbe
     command: ["sh", "-c",
-      "s=$(wl-paste --primary --no-newline --type text 2>/dev/null | head -c " + (root.maxChars * 4) + " | base64 -w0); "
+      "if " + root.secretTest + "; then s=; else s=$(wl-paste --primary --no-newline --type text 2>/dev/null | head -c " + (root.maxChars * 4) + " | base64 -w0); fi; "
       + "printf '{\"s\":\"%s\",\"c\":%s,\"w\":%s,\"m\":%s}' \"$s\" \"$(hyprctl -j cursorpos)\" \"$(hyprctl -j activewindow)\" \"$(hyprctl -j monitors)\""]
     stdout: StdioCollector {
       onStreamFinished: {
@@ -435,7 +444,7 @@ Item {
     case "cut": shortcut("CTRL", "X"); break
     case "paste": shortcut(pasteKeys(), "V"); break
     case "pasteplain":
-      run(["sh", "-c", "t=$(wl-paste -n --type 'text/plain;charset=utf-8' 2>/dev/null || wl-paste -n --type text/plain 2>/dev/null) || exit 0; printf '%s' \"$t\" | wl-copy --type text/plain && sleep $2 && hyprctl eval \"$1\"",
+      run(["sh", "-c", "if " + secretCheck(false) + "; then sleep $2 && hyprctl eval \"$1\"; exit 0; fi; t=$(wl-paste -n --type 'text/plain;charset=utf-8' 2>/dev/null || wl-paste -n --type text/plain 2>/dev/null) || exit 0; printf '%s' \"$t\" | wl-copy --type text/plain && sleep $2 && hyprctl eval \"$1\"",
            "sh", keysLua(pasteKeys(), "V"), keyDelay()])
       break
     case "search": {
@@ -450,6 +459,17 @@ Item {
     case "open": run(["xdg-open", /^www\./i.test(trimmed) ? "https://" + trimmed : trimmed]); break
     case "mail": run(["xdg-open", "mailto:" + trimmed]); break
     case "path": run(["xdg-open", trimmed.replace(/^~/, home)]); break
+    case "reveal": {
+      // Le gestionnaire de fichiers ouvre le dossier, l'élément sélectionné
+      // (FileManager1.ShowItems) ; sinon, le dossier parent avec xdg-open.
+      var p = trimmed.replace(/^~/, home)
+      var uri = "file://" + encodeURI(p).replace(/#/g, "%23").replace(/\?/g, "%3F").replace(/,/g, "%2C")
+      run(["sh", "-c", "[ -e \"$1\" ] || { notify-send -a omablip \"$3\" \"$1\"; exit 0; }; "
+        + "dbus-send --session --print-reply --dest=org.freedesktop.FileManager1 /org/freedesktop/FileManager1 "
+        + "org.freedesktop.FileManager1.ShowItems \"array:string:$2\" string: >/dev/null 2>&1 || xdg-open \"$(dirname -- \"$1\")\"",
+        "sh", p, uri, strings.t("reveal.missing")])
+      break
+    }
     case "upper": replaceWith(t.toUpperCase()); break
     case "lower": replaceWith(t.toLowerCase()); break
     case "count": {
@@ -564,7 +584,7 @@ Item {
   readonly property var icons: ({
     copy: "\u{F018F}", cut: "\u{F0190}", paste: "\u{F0192}", pasteplain: "\u{F0A38}",
     search: "\u{F0349}", translate: "\u{F05CA}", aipage: "\u{F0674}", open: "\u{F03CC}",
-    mail: "\u{F01F0}", path: "\u{F0DCF}", upper: "\u{F0B36}", lower: "\u{F0B35}",
+    mail: "\u{F01F0}", path: "\u{F0DCF}", reveal: "\u{F0968}", upper: "\u{F0B36}", lower: "\u{F0B35}",
     count: "\u{F0199}", editor: "\u{F0DC9}", obsidian: "\u{F0EBF}", user: "\u{F0BC3}",
     back: "\u{F004D}", "ai:translate": "\u{F05CA}", "ai:rephrase": "\u{F006A}",
     "ai:fix": "\u{F04C6}", "ai:summarize": "\u{F09A9}"
@@ -590,7 +610,10 @@ Item {
     if (on("links")) {
       if (isUrl) l.push(item("open", strings.t("action.openLink"), undefined, strings.t("action.open")))
       if (isMail) l.push(item("mail", strings.t("action.mail")))
-      if (isPath) l.push(item("path", strings.t("action.openPath"), undefined, strings.t("action.open")))
+      if (isPath) {
+        l.push(item("path", strings.t("action.openPath"), undefined, strings.t("action.open")))
+        l.push(item("reveal", strings.t("action.reveal"), undefined, strings.t("action.revealShort")))
+      }
     }
     if (on("copy")) l.push(item("copy", strings.t("action.copy")))
     if (on("cut") && !inTerminal) l.push(item("cut", strings.t("action.cut")))

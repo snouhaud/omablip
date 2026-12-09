@@ -7,7 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// omapop : une barre d'actions au-dessus du texte sélectionné.
+// omablip : une barre d'actions au-dessus du texte sélectionné.
 //
 // - La sélection primaire Wayland est surveillée (wl-paste --watch) ; une fois
 //   stable, la barre s'affiche près du curseur dans une surface layer-shell qui
@@ -20,7 +20,7 @@ import qs.Ui
 // - Un raccourci clavier (Super+Alt+P par défaut, posé de la même façon) ouvre
 //   la barre sur la sélection, ou la barre pour coller s'il n'y en a pas ; elle
 //   prend alors le focus clavier, et le rend avant d'envoyer des touches.
-// - Les actions IA passent par bin/omapop-llm (modèle local Omarchy ou serveur
+// - Les actions IA passent par bin/omablip-llm (modèle local Omarchy ou serveur
 //   compatible OpenAI) et affichent leur résultat sous la barre.
 Item {
   id: root
@@ -29,8 +29,8 @@ Item {
   property var manifest: null
 
   readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/$/, "")
-  readonly property string llmHelper: pluginDir + "/bin/omapop-llm"
-  readonly property string noteHelper: pluginDir + "/bin/omapop-note"
+  readonly property string llmHelper: pluginDir + "/bin/omablip-llm"
+  readonly property string noteHelper: pluginDir + "/bin/omablip-note"
   readonly property string home: Quickshell.env("HOME") || ""
 
   readonly property int maxChars: 20000
@@ -38,7 +38,7 @@ Item {
   readonly property int longPressMaxMs: 3000
   readonly property int longPressSlop: 6
 
-  OmapopSettings { id: cfg }
+  OmablipSettings { id: cfg }
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property bool active: cfg.loaded && cfg.get("enabled")
@@ -164,7 +164,7 @@ Item {
 
   // ---- Raccourcis posés dans Hyprland ------------------------------------------------
   // Raccourci posé dans Hyprland ; idempotent (retire puis remet).
-  readonly property string bindLua: 'hl.unbind("mouse:272"); hl.bind("mouse:272", hl.dsp.global("omapop:click"), { non_consuming = true, description = "omapop" })'
+  readonly property string bindLua: 'hl.unbind("mouse:272"); hl.bind("mouse:272", hl.dsp.global("omablip:click"), { non_consuming = true, description = "omablip" })'
 
   // Raccourci clavier réglé ; validé avant d'entrer dans du Lua.
   readonly property string shortcutKey: {
@@ -174,9 +174,11 @@ Item {
 
   function syncBind() {
     var lua = longPressOn ? bindLua : 'hl.unbind("mouse:272")'
-    if (boundKey !== "") lua += '; hl.unbind("' + boundKey + '")'
+    if (boundKey !== "" && boundKey !== shortcutKey) lua += '; hl.unbind("' + boundKey + '")'
+    // Toujours retirer la touche avant de la poser : deux appels lancés coup sur
+    // coup peuvent s'exécuter dans le désordre et laisser un bind en double.
     if (shortcutKey !== "")
-      lua += '; hl.bind("' + shortcutKey + '", hl.dsp.global("omapop:show"), { description = "omapop" })'
+      lua += '; hl.unbind("' + shortcutKey + '"); hl.bind("' + shortcutKey + '", hl.dsp.global("omablip:show"), { description = "omablip" })'
     boundKey = shortcutKey
     Quickshell.execDetached(["hyprctl", "eval", lua])
   }
@@ -190,9 +192,9 @@ Item {
 
   // ---- Raccourci clavier --------------------------------------------------------------
   GlobalShortcut {
-    appid: "omapop"
+    appid: "omablip"
     name: "show"
-    description: "omapop: show the bar for the selection (or paste)"
+    description: "omablip: show the bar for the selection (or paste)"
     onPressed: {
       if (root.shown) { root.hide(); return }
       if (root.active && !kbProbe.running) kbProbe.running = true
@@ -225,9 +227,9 @@ Item {
 
   // ---- Clic long ------------------------------------------------------------------
   GlobalShortcut {
-    appid: "omapop"
+    appid: "omablip"
     name: "click"
-    description: "omapop: left click (long press to paste, click elsewhere to close)"
+    description: "omablip: left click (long press to paste, click elsewhere to close)"
     onPressed: {
       if (root.shown && !hover.hovered) { root.hide(); return }
       root.pressAt = Date.now()
@@ -364,8 +366,8 @@ Item {
     }
   }
 
-  // ---- Actions perso : ~/.config/omapop/actions/* ------------------------------------
-  // Texte sur stdin et dans $OMAPOP_TEXT ; « .replace » dans le nom = la sortie
+  // ---- Actions perso : ~/.config/omablip/actions/* ------------------------------------
+  // Texte sur stdin et dans $OMABLIP_TEXT ; « .replace » dans le nom = la sortie
   // remplace la sélection.
   Process {
     id: loadUserActions
@@ -389,7 +391,7 @@ Item {
   function run(argv) { Quickshell.execDetached(argv) }
 
   function notify(title, body) {
-    run(["notify-send", "-a", "omapop", title, body || ""])
+    run(["notify-send", "-a", "omablip", title, body || ""])
   }
 
   // Touches envoyées à la surface qui a le focus clavier, en deux temps comme
@@ -448,7 +450,7 @@ Item {
       break
     }
     case "editor":
-      run(["sh", "-c", "d=\"${XDG_CACHE_HOME:-$HOME/.cache}/omapop\"; mkdir -p \"$d\" && f=\"$d/selection-$(date +%Y%m%d-%H%M%S).txt\" && printf '%s' \"$2\" > \"$f\" && exec \"$1\" \"$f\"",
+      run(["sh", "-c", "d=\"${XDG_CACHE_HOME:-$HOME/.cache}/omablip\"; mkdir -p \"$d\" && f=\"$d/selection-$(date +%Y%m%d-%H%M%S).txt\" && printf '%s' \"$2\" > \"$f\" && exec \"$1\" \"$f\"",
            "sh", String(cfg.get("editor")).trim() || "kakko", t])
       break
     case "obsidian": noteProc.add(t); break
@@ -457,10 +459,10 @@ Item {
     case "ai": startAi(data); break
     case "user": {
       if (data.replace)
-        run(["sh", "-c", "export OMAPOP_TEXT=\"$3\"; out=$(printf '%s' \"$3\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep $4 && hyprctl eval \"$2\"",
+        run(["sh", "-c", "export OMABLIP_TEXT=\"$3\"; out=$(printf '%s' \"$3\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep $4 && hyprctl eval \"$2\"",
              "sh", data.path, keysLua(pasteKeys(), "V"), t, keyDelay()])
       else
-        run(["sh", "-c", "export OMAPOP_TEXT=\"$2\"; printf '%s' \"$2\" | \"$1\"", "sh", data.path, t])
+        run(["sh", "-c", "export OMABLIP_TEXT=\"$2\"; printf '%s' \"$2\" | \"$1\"", "sh", data.path, t])
       break
     }
     }
@@ -691,7 +693,7 @@ Item {
     screen: root.popScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "omapop"
+    WlrLayershell.namespace: "omablip"
     WlrLayershell.keyboardFocus: root.kbMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
     anchors { top: true; left: true }
@@ -776,7 +778,7 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: root.kbMode
-            width: visible ? implicitWidth : 0
+            width: root.kbMode ? implicitWidth : 0
             text: (root.actions.length > 1 ? "1–" + Math.min(9, root.actions.length) : "1") + "  ⏎  Esc"
             color: root.dim
             font.pixelSize: Style.font.caption

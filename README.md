@@ -1,8 +1,8 @@
-# omapop
+# omablip
 
 An action bar for [Omarchy](https://omarchy.org/): select text anywhere and a small strip of actions appears above it. **Super+Alt+P** opens it from the keyboard, and a long press of the left button, without selecting, offers to paste.
 
-![The omapop strip above a selection in a text editor](docs/selection-bar.png)
+![The omablip strip above a selection in a text editor](docs/selection-bar.png)
 
 ![AI › Fix: a local model's correction under the strip, with Replace, Copy and Close](docs/ai-fix.png)
 
@@ -12,12 +12,12 @@ An action bar for [Omarchy](https://omarchy.org/): select text anywhere and a sm
 - **Search** in the browser (DuckDuckGo, Google, Kagi, Startpage, Qwant, Ecosia) and **Translate** with Google Translate.
 - **AI ›** translate, rephrase, fix or summarize with a model; the answer shows under the bar with **Replace** and **Copy**. Providers:
   - **Automatic** (default): a text model installed with `omarchy models`, otherwise a local [Ollama](https://ollama.com) model. Never a cloud model, so the selection doesn't leave the machine unless you choose one.
-  - **Ollama**: native API with thinking turned off; pick the model from the list (cloud models are marked), and omapop can start `ollama serve` when it isn't running.
+  - **Ollama**: native API with thinking turned off; pick the model from the list (cloud models are marked), and omablip can start `ollama serve` when it isn't running.
   - **Omarchy local model** or any **OpenAI-compatible server** (llama.cpp, LM Studio, vLLM, an online service, with an API key read from an environment variable).
-- **Editor**: the selection saved in `~/.cache/omapop/` and opened in `kakko` (or the command set).
+- **Editor**: the selection saved in `~/.cache/omablip/` and opened in `kakko` (or the command set).
 - **Obsidian**: the selection appended to a note, with the date.
 - Optional: upper / lower case, word count.
-- **Custom actions**: every executable in `~/.config/omapop/actions/` becomes a button. The text arrives on standard input and in `$OMAPOP_TEXT`; when the file name contains `.replace`, its output replaces the selection.
+- **Custom actions**: every executable in `~/.config/omablip/actions/` becomes a button. The text arrives on standard input and in `$OMABLIP_TEXT`; when the file name contains `.replace`, its output replaces the selection.
 
 Long press opens **Paste** and **Paste as plain text** (which strips the formatting itself, so it works in GTK apps too).
 
@@ -40,7 +40,7 @@ The digits follow the keys' position on the top row, so they work on any layout 
 Change or clear the key in the settings, or bind it yourself in `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + ALT + P", "omapop", function() hl.dispatch(hl.dsp.global("omapop:show")) end)
+o.bind("SUPER + ALT + P", "omablip", function() hl.dispatch(hl.dsp.global("omablip:show")) end)
 ```
 
 ## Look
@@ -50,17 +50,25 @@ The popup follows the Omarchy theme the way the shell's own menus do: popup back
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/snouhaud/omapop --enable
+omarchy plugin add https://github.com/snouhaud/omablip --enable
 ```
 
-The bar button opens the settings (left click) and pauses omapop (right click). Settings live in `~/.config/omapop/settings.json`.
+The bar button opens the settings (left click) and pauses omablip (right click). Settings live in `~/.config/omablip/settings.json`.
+
+## Remove
+
+```bash
+omarchy plugin remove io.github.snouhaud.omablip
+```
+
+The click and keyboard binds are added at runtime, so nothing stays in your Hyprland config; they go away at the next `hyprctl reload` or login. Delete `~/.config/omablip/` and `~/.cache/omablip/` to remove the settings, custom actions and saved selections.
 
 ## How it works
 
 - The Wayland primary selection is watched with `wl-paste --watch`; once it settles, the bar opens near the cursor in a layer-shell surface that does not take keyboard focus, so the app keeps focus and receives the paste keys.
 - Keys are sent with Hyprland's `send_key_state` dispatcher (Hyprland 0.57 Lua config), the way Omarchy's universal clipboard does.
 - Opened from the keyboard, the bar takes keyboard focus; it closes before sending any key, and waits for Hyprland to give focus back to the window, as Omarchy's emoji picker does.
-- The left click reaches omapop through a non-consuming Hyprland bind to the global shortcut `omapop:click` (and the keyboard shortcut through `omapop:show`), added at runtime with `hyprctl eval` and re-added after every config reload. It also closes the bar when you click elsewhere.
+- The left click reaches omablip through a non-consuming Hyprland bind to the global shortcut `omablip:click` (and the keyboard shortcut through `omablip:show`), added at runtime with `hyprctl eval` and re-added after every config reload. It also closes the bar when you click elsewhere.
 
 ## Limits
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+# omablip — lance / arrête / bascule le prototype.
+dir=$(dirname "$(readlink -f "$0")")
+qml="$dir/shell.qml"
+
+# Clic gauche → raccourci global omablip:click (non bloquant : le clic arrive
+# toujours à l'appli). Ajouté en mémoire seulement : un rechargement de la
+# config Hyprland le retire, `omablip start` le remet.
+bind_click() {
+  hyprctl binds -j | grep -q '"omablip:click"' ||
+    hyprctl eval 'hl.bind("mouse:272", hl.dsp.global("omablip:click"), { non_consuming = true, description = "omablip: clic long" })' >/dev/null
+}
+unbind_click() { hyprctl eval 'hl.unbind("mouse:272")' >/dev/null; }
+
+running() { pgrep -xf "qs -p $qml" >/dev/null; }
+
+case "${1:-toggle}" in
+  start)  running || setsid -f qs -p "$qml" >/dev/null 2>&1; bind_click ;;
+  stop)   pkill -xf "qs -p $qml"; unbind_click ;;
+  toggle) if running; then "$0" stop; notify-send -a omablip "omablip désactivé"; else "$0" start; notify-send -a omablip "omablip activé"; fi ;;
+  log)    bind_click; qs -p "$qml" ;;
+  *)      echo "usage: omablip [start|stop|toggle|log]" >&2; exit 1 ;;
+esac

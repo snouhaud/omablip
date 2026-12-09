@@ -1,5 +1,5 @@
-// omapop — prototype de barre d'actions sur la sélection, pour Omarchy / Hyprland.
-// Lancement : qs -p ~/Work/omapop/prototype/shell.qml
+// omablip — prototype de barre d'actions sur la sélection, pour Omarchy / Hyprland.
+// Lancement : qs -p ~/Work/omablip/prototype/shell.qml
 //
 // Principe : on surveille la sélection primaire Wayland (wl-paste --watch),
 // on attend qu'elle se stabilise, puis on affiche une barre d'actions près du
@@ -28,7 +28,7 @@ ShellRoot {
     "footclient", "org.wezfurlong.wezterm", "Ghostty"]
 
   readonly property string home: Quickshell.env("HOME") || ""
-  readonly property string userActionsDir: home + "/.config/omapop/actions"
+  readonly property string userActionsDir: home + "/.config/omablip/actions"
 
   // ---- État ---------------------------------------------------------------
   property string pending: ""      // dernière sélection reçue
@@ -46,7 +46,7 @@ ShellRoot {
   property bool pasteMode: false   // barre ouverte par un clic long
 
   // Clic long : appui sur le bouton gauche transmis par Hyprland (raccourci
-  // global non bloquant, voir `omapop start`).
+  // global non bloquant, voir `omablip start`).
   readonly property int longPressMs: 500
   readonly property int longPressMaxMs: 3000
   readonly property int longPressSlop: 6       // px de mouvement tolérés
@@ -114,9 +114,9 @@ ShellRoot {
 
   // ---- Clic long ----------------------------------------------------------------
   GlobalShortcut {
-    appid: "omapop"
+    appid: "omablip"
     name: "click"
-    description: "omapop : clic gauche (détection du clic long)"
+    description: "omablip : clic gauche (détection du clic long)"
     onPressed: {
       root.pressAt = Date.now()
       root.pressPos = null
@@ -236,8 +236,8 @@ ShellRoot {
     }
   }
 
-  // ---- Actions utilisateur : ~/.config/omapop/actions/* (exécutables) -------
-  // Le texte arrive sur stdin et dans $OMAPOP_TEXT. Si le nom du fichier
+  // ---- Actions utilisateur : ~/.config/omablip/actions/* (exécutables) -------
+  // Le texte arrive sur stdin et dans $OMABLIP_TEXT. Si le nom du fichier
   // finit par ".replace", la sortie standard remplace la sélection.
   Process {
     id: loadUserActions
@@ -303,17 +303,17 @@ ShellRoot {
     case "lower": replaceWith(t.toLowerCase()); break
     case "count": {
       var words = t.trim().split(/\s+/).filter(x => x).length
-      run(["notify-send", "-a", "omapop", "Comptage",
+      run(["notify-send", "-a", "omablip", "Comptage",
         words + " mots · " + t.length + " caractères · " + t.split("\n").length + " lignes"])
       break
     }
     case "user": {
       var a = extra
       if (a.replace)
-        run(["sh", "-c", "export OMAPOP_TEXT=\"$4\"; out=$(printf '%s' \"$4\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep 0.08 && hyprctl eval \"$2\"",
+        run(["sh", "-c", "export OMABLIP_TEXT=\"$4\"; out=$(printf '%s' \"$4\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep 0.08 && hyprctl eval \"$2\"",
              "sh", a.path, keysLua(pasteKeys(), "V"), "", t])
       else
-        run(["sh", "-c", "export OMAPOP_TEXT=\"$2\"; printf '%s' \"$2\" | \"$1\"", "sh", a.path, t])
+        run(["sh", "-c", "export OMABLIP_TEXT=\"$2\"; printf '%s' \"$2\" | \"$1\"", "sh", a.path, t])
       break
     }
     }
@@ -364,7 +364,7 @@ ShellRoot {
     screen: root.popScreen
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "omapop"
+    WlrLayershell.namespace: "omablip"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
     anchors { top: true; left: true }

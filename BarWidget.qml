@@ -4,18 +4,18 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Bouton omapop dans la barre : clic gauche = réglages, clic droit ou milieu =
+// Bouton omablip dans la barre : clic gauche = réglages, clic droit ou milieu =
 // mettre en pause / reprendre.
 BarWidget {
   id: root
-  moduleName: "io.github.snouhaud.omapop"
+  moduleName: "io.github.snouhaud.omablip"
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
   property bool popupOpen: false
   function close() { popupOpen = false }
 
-  OmapopSettings { id: cfg }
+  OmablipSettings { id: cfg }
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property bool enabledNow: cfg.get("enabled")

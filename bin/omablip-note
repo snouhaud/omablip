@@ -1,7 +1,7 @@
 #!/bin/sh
-# omapop-note — ajoute un texte à la fin d'une note Obsidian.
+# omablip-note — ajoute un texte à la fin d'une note Obsidian.
 #
-#   omapop-note <coffre> <note> <texte>
+#   omablip-note <coffre> <note> <texte>
 #
 # coffre : dossier du coffre ; vide = celui qu'Obsidian a ouvert (ou le dernier).
 # note   : chemin relatif au coffre (« .md » ajouté au besoin).

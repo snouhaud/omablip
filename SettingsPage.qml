@@ -5,8 +5,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Réglages d'omapop, dans la carte du widget. Chaque changement est écrit
-// aussitôt dans ~/.config/omapop/settings.json, que le service relit.
+// Réglages d'omablip, dans la carte du widget. Chaque changement est écrit
+// aussitôt dans ~/.config/omablip/settings.json, que le service relit.
 Item {
   id: page
   required property var cfg
@@ -36,7 +36,7 @@ Item {
   }
   function refreshOllama() {
     if (provider !== "ollama" || ollamaList.running) return
-    ollamaList.command = ["sh", decodeURIComponent(String(Qt.resolvedUrl("bin/omapop-llm")).replace(/^file:\/\//, "")),
+    ollamaList.command = ["sh", decodeURIComponent(String(Qt.resolvedUrl("bin/omablip-llm")).replace(/^file:\/\//, "")),
       "--list-ollama", String(cfg.get("ollamaHost")).trim() || "http://127.0.0.1:11434"]
     ollamaList.running = true
   }
@@ -126,7 +126,7 @@ Item {
         textFormat: Text.PlainText
         width: parent.width - toggle.width - parent.spacing
         anchors.verticalCenter: parent.verticalCenter
-        text: "omapop"
+        text: "omablip"
         color: page.foreground
         font.family: page.fontFamily
         font.pixelSize: Style.font.heading

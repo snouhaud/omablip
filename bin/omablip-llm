@@ -1,10 +1,10 @@
 #!/bin/sh
-# omapop-llm — envoie un texte à un modèle et écrit la réponse sur la sortie
+# omablip-llm — envoie un texte à un modèle et écrit la réponse sur la sortie
 # standard.
 #
-#   omapop-llm <mode> <langue> <langue-repli> <fournisseur> <endpoint> <modèle> \
+#   omablip-llm <mode> <langue> <langue-repli> <fournisseur> <endpoint> <modèle> \
 #              <var-clé> <hôte-ollama> <démarrer-ollama> <texte>
-#   omapop-llm --list-ollama <hôte-ollama>
+#   omablip-llm --list-ollama <hôte-ollama>
 #
 # mode         : translate | rephrase | fix | summarize
 # fournisseur  : auto | omarchy | ollama | custom
@@ -23,7 +23,7 @@
 set -u
 
 fail() { printf '%s\n' "$@" >&2; exit 1; }
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/omapop"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omablip"
 
 # ---- Ollama ------------------------------------------------------------------------
 ollama_up() { curl -sf --max-time 2 "$1/api/version" >/dev/null 2>&1; }

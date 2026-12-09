@@ -2,14 +2,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Réglages d'omapop, partagés par le service et le widget de la barre :
-// ~/.config/omapop/settings.json, relu dès qu'il change (y compris à la main).
+// Réglages d'omablip, partagés par le service et le widget de la barre :
+// ~/.config/omablip/settings.json, relu dès qu'il change (y compris à la main).
 // Le fichier ne contient que ce qui diffère des valeurs par défaut.
 Item {
   id: root
 
   readonly property string home: Quickshell.env("HOME") || ""
-  readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (home + "/.config")) + "/omapop"
+  readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (home + "/.config")) + "/omablip"
   readonly property string actionsDir: configDir + "/actions"
   readonly property string path: configDir + "/settings.json"
 

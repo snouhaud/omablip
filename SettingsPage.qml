@@ -34,6 +34,12 @@ Item {
     if (cur !== "" && !seen) l.push({ value: cur, label: cur })
     return l
   }
+  // Adresse en http:// vers une autre machine : la sélection (et la clé d'API)
+  // y circule en clair.
+  function insecure(url) {
+    var u = String(url || "").trim().toLowerCase()
+    return /^http:\/\//.test(u) && !/^http:\/\/(localhost|127\.[0-9.]+|\[::1\])(:[0-9]+)?(\/|$)/.test(u)
+  }
   function refreshOllama() {
     if (provider !== "ollama" || ollamaList.running) return
     ollamaList.command = ["sh", decodeURIComponent(String(Qt.resolvedUrl("bin/omablip-llm")).replace(/^file:\/\//, "")),
@@ -222,6 +228,11 @@ Item {
       visible: page.provider === "ollama"
       key: "ollamaHost"; label: page.strings.t("settings.ollamaHost"); placeholder: "http://127.0.0.1:11434"
     }
+    Hint {
+      visible: page.provider === "ollama" && page.insecure(page.cfg.get("ollamaHost"))
+      text: page.strings.t("settings.insecure")
+      color: Commons.Color.urgent
+    }
     Dropdown {
       visible: page.provider === "ollama"
       width: parent.width
@@ -250,6 +261,11 @@ Item {
     SettingField {
       visible: page.provider === "custom"
       key: "aiEndpoint"; label: page.strings.t("settings.aiEndpoint"); placeholder: "http://127.0.0.1:8080/v1"
+    }
+    Hint {
+      visible: page.provider === "custom" && page.insecure(page.cfg.get("aiEndpoint"))
+      text: page.strings.t("settings.insecure")
+      color: Commons.Color.urgent
     }
     SettingField {
       visible: page.provider === "custom" || page.provider === "omarchy"

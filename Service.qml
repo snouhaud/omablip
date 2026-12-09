@@ -100,7 +100,7 @@ Item {
     || ["Alacritty", "kitty", "com.mitchellh.ghostty", "foot", "footclient", "org.wezfurlong.wezterm"].indexOf(win.class) >= 0)
   readonly property string trimmed: text.trim()
   readonly property bool isUrl: /^(https?:\/\/|www\.)\S+$/i.test(trimmed)
-  readonly property bool isMail: /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(trimmed)
+  readonly property bool isMail: /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[a-z]{2,}$/i.test(trimmed)
   readonly property bool isPath: /^(~|\/)[^\n]*$/.test(trimmed) && trimmed.length < 4096
 
   // ---- Sélection primaire -------------------------------------------------------
@@ -388,7 +388,17 @@ Item {
   }
 
   // ---- Exécution ------------------------------------------------------------------------
-  function run(argv) { Quickshell.execDetached(argv) }
+  // Lance une commande détachée. Le texte sélectionné passe par `env` (variables
+  // d'environnement, lisibles par le seul utilisateur) et jamais par la ligne de
+  // commande, que tout compte de la machine peut lire dans `ps`.
+  Process { id: detached }
+  function run(argv, env) {
+    if (!env) { Quickshell.execDetached(argv); return }
+    detached.command = argv
+    detached.environment = env
+    detached.startDetached()
+  }
+  function copyText(s) { run(["sh", "-c", "printf '%s' \"$OMABLIP_TEXT\" | wl-copy"], { OMABLIP_TEXT: s }) }
 
   function notify(title, body) {
     run(["notify-send", "-a", "omablip", title, body || ""])
@@ -411,8 +421,8 @@ Item {
   function pasteKeys() { return inTerminal ? "CTRL SHIFT" : "CTRL" }
 
   function replaceWith(s) {
-    run(["sh", "-c", "printf '%s' \"$1\" | wl-copy && sleep " + keyDelay() + " && hyprctl eval \"$2\"",
-         "sh", s, keysLua(pasteKeys(), "V")])
+    run(["sh", "-c", "printf '%s' \"$OMABLIP_TEXT\" | wl-copy && sleep " + keyDelay() + " && hyprctl eval \"$1\"",
+         "sh", keysLua(pasteKeys(), "V")], { OMABLIP_TEXT: s })
   }
 
   function act(id, data) {
@@ -421,7 +431,7 @@ Item {
     // Fermer d'abord : au clavier, cela rend le focus à la fenêtre.
     if (!keep) hide()
     switch (id) {
-    case "copy": run(["wl-copy", "--", t]); break
+    case "copy": copyText(t); break
     case "cut": shortcut("CTRL", "X"); break
     case "paste": shortcut(pasteKeys(), "V"); break
     case "pasteplain":
@@ -450,8 +460,11 @@ Item {
       break
     }
     case "editor":
-      run(["sh", "-c", "d=\"${XDG_CACHE_HOME:-$HOME/.cache}/omablip\"; mkdir -p \"$d\" && f=\"$d/selection-$(date +%Y%m%d-%H%M%S).txt\" && printf '%s' \"$2\" > \"$f\" && exec \"$1\" \"$f\"",
-           "sh", String(cfg.get("editor")).trim() || "kakko", t])
+      // Fichiers lisibles par le seul utilisateur, effacés au bout de 7 jours.
+      run(["sh", "-c", "umask 077; d=\"${XDG_CACHE_HOME:-$HOME/.cache}/omablip\"; mkdir -p \"$d\" && chmod 700 \"$d\" && "
+           + "find \"$d\" -maxdepth 1 -name 'selection-*.txt' -mtime +7 -delete; chmod 600 \"$d\"/selection-*.txt 2>/dev/null; "
+           + "f=\"$d/selection-$(date +%Y%m%d-%H%M%S).txt\" && printf '%s' \"$OMABLIP_TEXT\" > \"$f\" && unset OMABLIP_TEXT && exec \"$1\" \"$f\"",
+           "sh", String(cfg.get("editor")).trim() || "kakko"], { OMABLIP_TEXT: t })
       break
     case "obsidian": noteProc.add(t); break
     case "aipage": page = "ai"; cursorIdx = kbMode ? 1 : -1; break
@@ -459,10 +472,10 @@ Item {
     case "ai": startAi(data); break
     case "user": {
       if (data.replace)
-        run(["sh", "-c", "export OMABLIP_TEXT=\"$3\"; out=$(printf '%s' \"$3\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep $4 && hyprctl eval \"$2\"",
-             "sh", data.path, keysLua(pasteKeys(), "V"), t, keyDelay()])
+        run(["sh", "-c", "out=$(printf '%s' \"$OMABLIP_TEXT\" | \"$1\") && printf '%s' \"$out\" | wl-copy && sleep $3 && hyprctl eval \"$2\"",
+             "sh", data.path, keysLua(pasteKeys(), "V"), keyDelay()], { OMABLIP_TEXT: t })
       else
-        run(["sh", "-c", "export OMABLIP_TEXT=\"$2\"; printf '%s' \"$2\" | \"$1\"", "sh", data.path, t])
+        run(["sh", "-c", "printf '%s' \"$OMABLIP_TEXT\" | \"$1\"", "sh", data.path], { OMABLIP_TEXT: t })
       break
     }
     }
@@ -473,7 +486,8 @@ Item {
     id: noteProc
     function add(t) {
       if (running) return
-      command = ["sh", root.noteHelper, String(cfg.get("obsidianVault")).trim(), String(cfg.get("obsidianNote")).trim(), t]
+      command = ["sh", root.noteHelper, String(cfg.get("obsidianVault")).trim(), String(cfg.get("obsidianNote")).trim()]
+      environment = { OMABLIP_TEXT: t }
       running = true
     }
     stdout: StdioCollector { id: noteOut }
@@ -514,7 +528,8 @@ Item {
       String(cfg.get("aiEndpoint")).trim(), String(cfg.get("aiModel")).trim(),
       String(cfg.get("aiKeyEnv")).trim(),
       String(cfg.get("ollamaHost")).trim() || "http://127.0.0.1:11434",
-      cfg.get("ollamaStart") ? "1" : "0", text]
+      cfg.get("ollamaStart") ? "1" : "0"]
+    aiProc.environment = { OMABLIP_TEXT: text }
     aiProc.running = true
   }
 
@@ -612,7 +627,7 @@ Item {
       if (event.key === Qt.Key_Escape) hide()
       else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && aiResult !== "" && !inTerminal) {
         var r = aiResult; hide(); replaceWith(r)
-      } else if (event.text === "c" && aiResult !== "") { run(["wl-copy", "--", aiResult]); hide() }
+      } else if (event.text === "c" && aiResult !== "") { copyText(aiResult); hide() }
       else return
       event.accepted = true
       return
@@ -832,7 +847,7 @@ Item {
             TextButton {
               visible: root.aiResult !== ""
               label: strings.t("action.copy"); key: "c"
-              onActivated: { root.run(["wl-copy", "--", root.aiResult]); root.hide() }
+              onActivated: { root.copyText(root.aiResult); root.hide() }
             }
             TextButton {
               label: root.aiBusy ? strings.t("ai.cancel") : strings.t("ai.close"); key: "Esc"

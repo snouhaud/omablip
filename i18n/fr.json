@@ -125,5 +125,6 @@
   "caption.excerpt": "« %1 »",
   "settings.barStyle": "Style de la barre",
   "settings.barStyle.icons": "Icônes",
-  "settings.barStyle.text": "Texte"
+  "settings.barStyle.text": "Texte",
+  "settings.insecure": "Cette adresse n'est pas chiffrée : le texte sélectionné (et la clé d'API) circule en clair sur le réseau. Utilisez https://, ou un serveur sur cette machine."
 }

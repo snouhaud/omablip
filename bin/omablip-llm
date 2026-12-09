@@ -3,7 +3,9 @@
 # standard.
 #
 #   omablip-llm <mode> <langue> <langue-repli> <fournisseur> <endpoint> <modèle> \
-#              <var-clé> <hôte-ollama> <démarrer-ollama> <texte>
+#              <var-clé> <hôte-ollama> <démarrer-ollama>
+#   (texte dans $OMABLIP_TEXT : ni lui ni la clé d'API ne passent par une
+#   ligne de commande, que tout compte de la machine peut lire dans `ps`)
 #   omablip-llm --list-ollama <hôte-ollama>
 #
 # mode         : translate | rephrase | fix | summarize
@@ -75,7 +77,7 @@ fi
 
 mode=${1:-}; lang=${2:-French}; alt=${3:-English}; provider=${4:-auto}
 endpoint=${5:-}; model=${6:-}; keyenv=${7:-}; ohost=${8:-http://127.0.0.1:11434}
-ostart=${9:-1}; text=${10:-}
+ostart=${9:-1}; text=${OMABLIP_TEXT:-}
 ohost=${ohost%/}
 
 [ -n "$text" ] || fail empty
@@ -130,9 +132,9 @@ if [ "$provider" = ollama ]; then
     [ -n "$model" ] || fail ollamamodel
   fi
   ask() {
-    jq -n --arg model "$model" --arg sys "$sys" --arg text "$text" --argjson think "$1" '{
+    jq -n --arg model "$model" --arg sys "$sys" --argjson think "$1" '{
       model: $model, stream: false, keep_alive: "10m",
-      messages: [{role: "system", content: $sys}, {role: "user", content: $text}],
+      messages: [{role: "system", content: $sys}, {role: "user", content: $ENV.OMABLIP_TEXT}],
       options: {temperature: 0.2}
     } + (if $think == false then {think: false} else {} end)' \
     | curl -sS --max-time 300 -H "Content-Type: application/json" -d @- "$ohost/api/chat" 2>&1
@@ -184,22 +186,31 @@ if [ -n "$keyenv" ]; then
   key=$(printenv "$keyenv" 2>/dev/null || true)
 fi
 
-set -- -sS --max-time 300 -H "Content-Type: application/json"
-[ -n "$key" ] && set -- "$@" -H "Authorization: Bearer $key"
+# La clé passe par un descripteur de fichier, pas par la ligne de commande de curl.
+acurl() {
+  if [ -n "$key" ]; then
+    printf 'Authorization: Bearer %s\n' "$key" | curl -sS --max-time 300 -H "Content-Type: application/json" -H @- "$@"
+  else
+    curl -sS --max-time 300 -H "Content-Type: application/json" "$@"
+  fi
+}
 
 if [ -z "$model" ]; then
-  model=$(curl "$@" "$endpoint/models" 2>/dev/null | jq -r '.data[0].id // empty' 2>/dev/null)
+  model=$(acurl "$endpoint/models" 2>/dev/null | jq -r '.data[0].id // empty' 2>/dev/null)
   [ -n "$model" ] || model=default
 fi
 
-body=$(jq -n --arg model "$model" --arg sys "$sys" --arg text "$text" '{
+body=$(jq -n --arg model "$model" --arg sys "$sys" '{
   model: $model,
-  messages: [{role: "system", content: $sys}, {role: "user", content: $text}],
+  messages: [{role: "system", content: $sys}, {role: "user", content: $ENV.OMABLIP_TEXT}],
   temperature: 0.2,
   stream: false
 }')
 
-resp=$(printf '%s' "$body" | curl "$@" -d @- "$endpoint/chat/completions" 2>&1) \
+bodyfile=$(mktemp) || fail http "mktemp"
+trap 'rm -f "$bodyfile"' EXIT
+printf '%s' "$body" > "$bodyfile"
+resp=$(acurl -d @"$bodyfile" "$endpoint/chat/completions" 2>&1) \
   || fail http "$(printf '%s' "$resp" | head -c 300)"
 resp=$(printf '%s' "$resp" | head -c 400000)
 

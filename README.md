@@ -14,7 +14,7 @@ An action bar for [Omarchy](https://omarchy.org/): select text anywhere and a sm
   - **Automatic** (default): a text model installed with `omarchy models`, otherwise a local [Ollama](https://ollama.com) model. Never a cloud model, so the selection doesn't leave the machine unless you choose one.
   - **Ollama**: native API with thinking turned off; pick the model from the list (cloud models are marked), and omablip can start `ollama serve` when it isn't running.
   - **Omarchy local model** or any **OpenAI-compatible server** (llama.cpp, LM Studio, vLLM, an online service, with an API key read from an environment variable).
-- **Editor**: the selection saved in `~/.cache/omablip/` and opened in `kakko` (or the command set).
+- **Editor**: the selection saved in `~/.cache/omablip/` (readable only by you, deleted after 7 days) and opened in `kakko` (or the command set).
 - **Obsidian**: the selection appended to a note, with the date.
 - Optional: upper / lower case, word count.
 - **Custom actions**: every executable in `~/.config/omablip/actions/` becomes a button. The text arrives on standard input and in `$OMABLIP_TEXT`; when the file name contains `.replace`, its output replaces the selection.

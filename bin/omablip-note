@@ -1,13 +1,16 @@
 #!/bin/sh
 # omablip-note — ajoute un texte à la fin d'une note Obsidian.
 #
-#   omablip-note <coffre> <note> <texte>
+#   OMABLIP_TEXT=<texte> omablip-note <coffre> <note>
+#
+# Le texte arrive par l'environnement, pas par la ligne de commande (visible
+# de tous dans `ps`).
 #
 # coffre : dossier du coffre ; vide = celui qu'Obsidian a ouvert (ou le dernier).
 # note   : chemin relatif au coffre (« .md » ajouté au besoin).
 # Écrit le chemin de la note sur la sortie standard. Erreurs : novault, badnote.
 set -u
-vault=${1:-}; note=${2:-Inbox.md}; text=${3:-}
+vault=${1:-}; note=${2:-Inbox.md}; text=${OMABLIP_TEXT:-}
 
 case $vault in "~"*) vault="$HOME${vault#\~}" ;; esac
 

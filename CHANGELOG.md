@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2 — 2026-12-09
+
+Security hardening:
+
+- The selected text no longer appears on any command line (where other accounts on the machine could read it with `ps`): it reaches the AI helper, the Obsidian helper, custom actions, the editor and the clipboard through the `OMABLIP_TEXT` environment variable or standard input. The API key no longer appears on curl's command line either.
+- **Open** recognizes an email address only when it is a plain address: text such as `x@y.com?attach=…` no longer opens a mail draft with extra parameters.
+- Selections saved for the editor are readable only by you and deleted after 7 days.
+- The settings warn when the Ollama host or the custom server is a plain `http://` address on another machine, where the selection and the API key would travel unencrypted.
+- Custom actions still get the text on standard input and in `$OMABLIP_TEXT`, as before.
+
 ## 0.4.1 — 2026-12-09
 
 - Fixes a "binding loop" warning in the shell log, from the key hint under the strip.

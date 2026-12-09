@@ -765,8 +765,8 @@ Item {
           height: visible ? Style.font.caption + Style.space(10) : 0
           PlainText {
             anchors.left: parent.left
-            anchors.right: keyHint.left
-            anchors.rightMargin: Style.space(8)
+            anchors.right: root.kbMode ? keyHint.left : parent.right
+            anchors.rightMargin: root.kbMode ? Style.space(8) : 0
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
             text: root.textBar ? "" : root.caption !== "" ? root.caption : root.excerpt
@@ -778,7 +778,6 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: root.kbMode
-            width: root.kbMode ? implicitWidth : 0
             text: (root.actions.length > 1 ? "1–" + Math.min(9, root.actions.length) : "1") + "  ⏎  Esc"
             color: root.dim
             font.pixelSize: Style.font.caption

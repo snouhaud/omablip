@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 — 2026-12-09
+
+- Fixes a "binding loop" warning in the shell log, from the key hint under the strip.
+
 ## 0.4.0 — 2026-12-09
 
 - **Renamed omablip** (formerly omapop), to avoid a clash with another plugin of that name. The plugin ID is now `io.github.snouhaud.omablip`, the global shortcuts `omablip:show` and `omablip:click`, custom actions receive `$OMABLIP_TEXT`, and settings and actions live in `~/.config/omablip/`.
